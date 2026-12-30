@@ -16,5 +16,10 @@ urlpatterns = [
     # Orders
     path('orders/',        views.OrderListCreateView.as_view(), name='order-list-create'),
     path('orders/<int:pk>/', views.OrderDetailView.as_view(),  name='order-detail'),
+    path(
+        'orders/<int:pk>/complete/',
+        views.OrderCompleteView.as_view(),
+        name='order-complete',
+    ),
     path('orders/sync/', views.OrderSyncView.as_view(), name='order-sync'),
 ]

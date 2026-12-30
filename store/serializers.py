@@ -58,7 +58,11 @@ class OrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = ['id', 'user', 'status', 'total_price', 'items', 'created_at', 'updated_at']
+        fields = [
+            'id', 'user', 'status', 'total_price', 'items',
+            'session_id', 'utm_source', 'utm_medium', 'utm_campaign',
+            'campaign_id', 'created_at', 'updated_at',
+        ]
 
 
 # Used when creating an order (POST body)
@@ -69,6 +73,31 @@ class CreateOrderItemSerializer(serializers.Serializer):
 
 class CreateOrderSerializer(serializers.Serializer):
     items = CreateOrderItemSerializer(many=True)
+    session_id = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    utm_source = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    utm_medium = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    utm_campaign = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    campaign_id = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
 
     def validate_items(self, items):
         if not items:
@@ -86,7 +115,14 @@ class CreateOrderSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         user = self.context['request'].user
-        order = Order.objects.create(user=user)
+        order = Order.objects.create(
+            user=user,
+            session_id=validated_data.get('session_id'),
+            utm_source=validated_data.get('utm_source'),
+            utm_medium=validated_data.get('utm_medium'),
+            utm_campaign=validated_data.get('utm_campaign'),
+            campaign_id=validated_data.get('campaign_id'),
+        )
         for item_data in validated_data['items']:
             product = Product.objects.get(id=item_data['product_id'])
             OrderItem.objects.create(

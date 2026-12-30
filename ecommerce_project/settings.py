@@ -1,14 +1,17 @@
 
-
-from pathlib import Path
 from datetime import timedelta
 import os
 import dj_database_url
 import cloudinary
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
+from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+MENZE_PLUGIN_ORDER_WEBHOOK_URL = os.environ.get(
+    'MENZE_PLUGIN_ORDER_WEBHOOK_URL',
+    '',
+)
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/

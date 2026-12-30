@@ -5,6 +5,9 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from datetime import timedelta
 from rest_framework.permissions import AllowAny
 from django.utils import timezone
+from django.conf import settings
+import requests
+import logging
 
 from .models import Product, Order, OrderItem
 from .serializers import (
@@ -14,6 +17,46 @@ from .serializers import (
     OrderSerializer,
     CreateOrderSerializer,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def _send_plugin_webhook(order):
+    webhook_url = getattr(
+        settings,
+        'MENZE_PLUGIN_ORDER_WEBHOOK_URL',
+        '',
+    )
+    if not webhook_url:
+        logger.warning(
+            'MENZE_PLUGIN_ORDER_WEBHOOK_URL is not configured.'
+        )
+        return False
+    payload = {
+        'order_id': str(order.pk),
+        'total_amount': str(order.total_price),
+        'session_id': order.session_id,
+        'user_id': str(order.user_id),
+        'utm_source': order.utm_source,
+        'utm_medium': order.utm_medium,
+        'utm_campaign': order.utm_campaign,
+        'campaign_id': order.campaign_id,
+        'occurred_at': order.created_at.isoformat(),
+    }
+    try:
+        response = requests.post(
+            webhook_url,
+            json=payload,
+            timeout=10,
+        )
+        response.raise_for_status()
+        return True
+    except requests.RequestException:
+        logger.exception(
+            'Menze plugin order webhook failed for order %s.',
+            order.pk,
+        )
+        return False
 
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
@@ -87,6 +130,31 @@ class OrderDetailView(generics.RetrieveAPIView):
     def get_queryset(self):
         return Order.objects.filter(user=self.request.user).prefetch_related('items__product')
 
+
+class OrderCompleteView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        try:
+            order = Order.objects.get(
+                pk=pk,
+                user=request.user,
+            )
+        except Order.DoesNotExist:
+            return Response(
+                {'error': 'Order not found'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        order.status = 'delivered'
+        order.save(update_fields=['status', 'updated_at'])
+        webhook_sent = _send_plugin_webhook(order)
+        return Response({
+            'success': True,
+            'order_id': order.pk,
+            'status': order.status,
+            'plugin_webhook_sent': webhook_sent,
+        })
+
 from rest_framework.permissions import AllowAny
 
 class OrderSyncView(APIView):
@@ -106,6 +174,13 @@ class OrderSyncView(APIView):
                 'created_at': order.created_at.isoformat(),
                 'total': str(order.total_price),
                 'status': order.status,
+                'customer_id': order.user_id,
+                'user_id': order.user_id,
+                'session_id': order.session_id,
+                'utm_source': order.utm_source,
+                'utm_medium': order.utm_medium,
+                'utm_campaign': order.utm_campaign,
+                'campaign_id': order.campaign_id,
                 'items': [
                     {
                         'product_id': item.product_id,
