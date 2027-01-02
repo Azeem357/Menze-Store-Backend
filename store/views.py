@@ -41,6 +41,15 @@ def _send_plugin_webhook(order):
         'utm_medium': order.utm_medium,
         'utm_campaign': order.utm_campaign,
         'campaign_id': order.campaign_id,
+        'order_items': [
+            {
+                'product_id': item.product_id,
+                'product_name': item.product.name,
+                'quantity': item.quantity,
+                'price': str(item.price),
+            }
+            for item in order.items.all()
+        ],
         'occurred_at': order.created_at.isoformat(),
     }
     try:
@@ -119,7 +128,10 @@ class OrderListCreateView(APIView):
         serializer = CreateOrderSerializer(data=request.data, context={'request': request})
         if serializer.is_valid():
             order = serializer.save()
-            return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
+            webhook_sent = _send_plugin_webhook(order)
+            response_data = OrderSerializer(order).data
+            response_data['plugin_webhook_sent'] = webhook_sent
+            return Response(response_data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 

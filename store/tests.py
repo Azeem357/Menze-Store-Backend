@@ -120,3 +120,35 @@ class OrderAttributionTests(TestCase):
         self.assertEqual(order.status, 'delivered')
         self.assertTrue(response.data['plugin_webhook_sent'])
         post.assert_called_once()
+
+    @override_settings(
+        MENZE_PLUGIN_ORDER_WEBHOOK_URL='https://plugin.test/order-complete/'
+    )
+    @patch('store.views.requests.post')
+    def test_create_order_sends_plugin_webhook_immediately(self, post):
+        post.return_value.raise_for_status.return_value = None
+        response = self.client.post(
+            '/api/orders/',
+            data={
+                'items': [{'product_id': self.product.pk, 'quantity': 1}],
+                'session_id': 'session-1',
+                'utm_source': 'facebook',
+                'utm_medium': 'paid_social',
+                'utm_campaign': 'winter-sale',
+                'campaign_id': '46a56cba-29ef-4f15-90df-7529ceca32c2',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data['plugin_webhook_sent'])
+        post.assert_called_once()
+        payload = post.call_args.kwargs['json']
+        self.assertEqual(payload['user_id'], str(self.user.pk))
+        self.assertEqual(payload['session_id'], 'session-1')
+        self.assertEqual(payload['utm_campaign'], 'winter-sale')
+        self.assertEqual(
+            payload['campaign_id'],
+            '46a56cba-29ef-4f15-90df-7529ceca32c2',
+        )
+        self.assertEqual(payload['order_items'][0]['product_id'], self.product.pk)
